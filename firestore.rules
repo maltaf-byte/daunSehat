@@ -1,0 +1,256 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId == request.auth.uid &&
+             isBoundedString(data.displayName, 1, 80) &&
+             isBoundedString(data.locationName, 2, 120) &&
+             data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+             data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+             (!('preferredCrop' in data) || isBoundedString(data.preferredCrop, 1, 60)) &&
+             data.offlineModeEnabled is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGardenBlock(data, userId) {
+      return data.userId == userId &&
+             data.userId == request.auth.uid &&
+             isBoundedString(data.name, 1, 80) &&
+             isBoundedString(data.cropName, 1, 60) &&
+             data.areaHa is number && data.areaHa > 0 && data.areaHa <= 10000 &&
+             isBoundedString(data.locationName, 2, 120) &&
+             (!('notes' in data) || isBoundedString(data.notes, 0, 500)) &&
+             data.healthStatus in ['SEHAT', 'WASPADA', 'TERINFEKSI'] &&
+             data.scanCount is int && data.scanCount >= 0 && data.scanCount <= 100000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidScanRecord(data, userId) {
+      return data.userId == userId &&
+             data.userId == request.auth.uid &&
+             (!('blockId' in data) || isBoundedString(data.blockId, 1, 128)) &&
+             isBoundedString(data.blockName, 1, 80) &&
+             isBoundedString(data.cropName, 1, 60) &&
+             isBoundedString(data.diseaseName, 1, 100) &&
+             data.pathogenType in ['JAMUR', 'BAKTERI', 'VIRUS', 'HAMA', 'NUTRISI', 'SEHAT'] &&
+             data.confidencePercent is int && data.confidencePercent >= 0 && data.confidencePercent <= 100 &&
+             data.severity in ['RENDAH', 'SEDANG', 'TINGGI', 'SEHAT'] &&
+             isBoundedString(data.summary, 1, 1200) &&
+             isBoundedString(data.organicTreatment, 1, 1200) &&
+             isBoundedString(data.chemicalTreatment, 1, 1200) &&
+             isBoundedString(data.preventionTips, 1, 1200) &&
+             data.alternatives is list && data.alternatives.size() <= 5 &&
+             (data.alternatives.size() == 0 || data.alternatives[0] is string) &&
+             data.analysisMode in ['ONLINE_AI', 'OFFLINE_HEURISTIC'] &&
+             isBoundedString(data.locationName, 2, 120) &&
+             data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+             data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+             (!('thumbnailBase64' in data) || isBoundedString(data.thumbnailBase64, 0, 120000)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBackupSnapshot(data, userId) {
+      return data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.blockCount is int && data.blockCount >= 0 && data.blockCount <= 10000 &&
+             data.scanCount is int && data.scanCount >= 0 && data.scanCount <= 100000 &&
+             isBoundedString(data.locationName, 2, 120) &&
+             isBoundedString(data.payloadSummary, 1, 2000) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidForumPost(data) {
+      return isBoundedString(data.authorId, 1, 128) &&
+             isBoundedString(data.authorName, 1, 80) &&
+             data.visibility == 'PUBLIC' &&
+             isBoundedString(data.cropName, 1, 60) &&
+             isBoundedString(data.title, 3, 140) &&
+             isBoundedString(data.question, 5, 1500) &&
+             (!('diseaseGuess' in data) || isBoundedString(data.diseaseGuess, 0, 100)) &&
+             isBoundedString(data.locationName, 2, 120) &&
+             data.status in ['OPEN', 'ANSWERED'] &&
+             data.replyCount is int && data.replyCount >= 0 && data.replyCount <= 10000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidForumReply(data, postId) {
+      return data.postId == postId &&
+             data.authorId == request.auth.uid &&
+             isBoundedString(data.authorName, 1, 80) &&
+             data.authorRole in ['PETANI', 'PAKAR_AGRONOMI'] &&
+             data.visibility == 'PUBLIC' &&
+             isBoundedString(data.body, 2, 1200) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- Collection Rules ---
+
+    // 1. User Profile (Owner Isolated)
+    match /users/{userId} {
+      allow get, list: if isOwner(userId) && isValidId(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'locationName', 'latitude', 'longitude', 'offlineModeEnabled', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'locationName', 'latitude', 'longitude', 'preferredCrop', 'offlineModeEnabled', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'locationName', 'latitude', 'longitude', 'preferredCrop', 'offlineModeEnabled', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // 2. Garden Blocks Subcollection (Owner Isolated)
+      match /gardenBlocks/{blockId} {
+        allow get: if isOwner(userId) && isValidId(blockId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(blockId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'cropName', 'areaHa', 'locationName', 'healthStatus', 'scanCount', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'cropName', 'areaHa', 'locationName', 'notes', 'healthStatus', 'scanCount', 'createdAt', 'updatedAt']) &&
+                         isValidGardenBlock(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(blockId) &&
+                         isValidGardenBlock(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'cropName', 'areaHa', 'locationName', 'notes', 'healthStatus', 'scanCount', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(blockId);
+      }
+
+      // 3. Scan History Subcollection (Owner Isolated)
+      match /scanHistory/{scanId} {
+        allow get: if isOwner(userId) && isValidId(scanId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(scanId) &&
+                         incoming().keys().hasAll(['userId', 'blockName', 'cropName', 'diseaseName', 'pathogenType', 'confidencePercent', 'severity', 'summary', 'organicTreatment', 'chemicalTreatment', 'preventionTips', 'alternatives', 'analysisMode', 'locationName', 'latitude', 'longitude', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'blockId', 'blockName', 'cropName', 'diseaseName', 'pathogenType', 'confidencePercent', 'severity', 'summary', 'organicTreatment', 'chemicalTreatment', 'preventionTips', 'alternatives', 'analysisMode', 'locationName', 'latitude', 'longitude', 'thumbnailBase64', 'createdAt', 'updatedAt']) &&
+                         isValidScanRecord(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(scanId) &&
+                         isValidScanRecord(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['blockId', 'blockName', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(scanId);
+      }
+
+      // 4. Backup Snapshots Subcollection (Owner Isolated)
+      match /backups/{backupId} {
+        allow get: if isOwner(userId) && isValidId(backupId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(backupId) &&
+                         incoming().keys().hasAll(['userId', 'blockCount', 'scanCount', 'locationName', 'payloadSummary', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'blockCount', 'scanCount', 'locationName', 'payloadSummary', 'createdAt']) &&
+                         isValidBackupSnapshot(incoming(), userId);
+
+        allow delete: if isOwner(userId) && isValidId(backupId);
+      }
+    }
+
+    // 5. Public Agronomist Consultation Forum (Query-Enforced Visibility)
+    match /forumPosts/{postId} {
+      allow get: if isSignedIn() && isValidId(postId) && (existing().visibility == 'PUBLIC' || existing().authorId == request.auth.uid);
+      allow list: if isSignedIn() && (resource.data.visibility == 'PUBLIC' || resource.data.authorId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(postId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().replyCount == 0 &&
+                       incoming().status == 'OPEN' &&
+                       incoming().keys().hasAll(['authorId', 'authorName', 'visibility', 'cropName', 'title', 'question', 'locationName', 'status', 'replyCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'visibility', 'cropName', 'title', 'question', 'diseaseGuess', 'locationName', 'status', 'replyCount', 'createdAt', 'updatedAt']) &&
+                       isValidForumPost(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(postId) &&
+                       isValidForumPost(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().visibility == existing().visibility &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Author edits own question
+                         (
+                           existing().authorId == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['cropName', 'title', 'question', 'diseaseGuess', 'status', 'updatedAt'])
+                         ) ||
+                         // Action 2: Any authenticated peer/agronomist increments replyCount on answer
+                         (
+                           incoming().replyCount == existing().replyCount + 1 &&
+                           incoming().status == 'ANSWERED' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['replyCount', 'status', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(postId) && existing().authorId == request.auth.uid;
+
+      // 6. Forum Replies Subcollection
+      match /replies/{replyId} {
+        allow get: if isSignedIn() && isValidId(postId) && isValidId(replyId) && (existing().visibility == 'PUBLIC' || existing().authorId == request.auth.uid);
+        allow list: if isSignedIn() && (resource.data.visibility == 'PUBLIC' || resource.data.authorId == request.auth.uid);
+
+        allow create: if isSignedIn() &&
+                         isValidId(postId) &&
+                         isValidId(replyId) &&
+                         incoming().keys().hasAll(['postId', 'authorId', 'authorName', 'authorRole', 'visibility', 'body', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'authorId', 'authorName', 'authorRole', 'visibility', 'body', 'createdAt']) &&
+                         isValidForumReply(incoming(), postId) &&
+                         exists(/databases/$(database)/documents/forumPosts/$(postId));
+
+        allow delete: if isSignedIn() && isValidId(postId) && isValidId(replyId) && existing().authorId == request.auth.uid;
+      }
+    }
+  }
+}

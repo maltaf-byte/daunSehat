@@ -1,0 +1,142 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User preferences, saved Indonesian location telemetry, and account metadata",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user" },
+        "displayName": { "type": "string", "description": "Farmer or agronomist display name" },
+        "locationName": { "type": "string", "description": "Preferred city/province in Indonesia (default Padang, Sumatera Barat)" },
+        "latitude": { "type": "number", "description": "Latitude coordinate" },
+        "longitude": { "type": "number", "description": "Longitude coordinate" },
+        "preferredCrop": { "type": "string", "description": "Primary crop focus" },
+        "offlineModeEnabled": { "type": "boolean", "description": "Whether offline inference fallback is preferred" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["userId", "displayName", "locationName", "latitude", "longitude", "offlineModeEnabled", "createdAt", "updatedAt"]
+    },
+    "GardenBlock": {
+      "title": "GardenBlock",
+      "description": "Farm or garden plot block managed by the user",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "name": { "type": "string", "description": "Garden block name" },
+        "cropName": { "type": "string", "description": "Commodity/plant grown in this block" },
+        "areaHa": { "type": "number", "description": "Plot size in hectares" },
+        "locationName": { "type": "string", "description": "Location label" },
+        "notes": { "type": "string", "description": "Field notes" },
+        "healthStatus": { "type": "string", "enum": ["SEHAT", "WASPADA", "TERINFEKSI"], "description": "Overall block health status" },
+        "scanCount": { "type": "integer", "description": "Total scans recorded for this block" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "cropName", "areaHa", "locationName", "healthStatus", "scanCount", "createdAt", "updatedAt"]
+    },
+    "ScanRecord": {
+      "title": "ScanRecord",
+      "description": "Leaf disease scan diagnosis log synced to centralized database",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "blockId": { "type": "string", "description": "Optional associated garden block ID" },
+        "blockName": { "type": "string", "description": "Garden block display name" },
+        "cropName": { "type": "string", "description": "Plant species name" },
+        "diseaseName": { "type": "string", "description": "Detected disease or healthy state" },
+        "pathogenType": { "type": "string", "enum": ["JAMUR", "BAKTERI", "VIRUS", "HAMA", "NUTRISI", "SEHAT"], "description": "Pathogen or stress category" },
+        "confidencePercent": { "type": "integer", "description": "AI confidence score from 0 to 100" },
+        "severity": { "type": "string", "enum": ["RENDAH", "SEDANG", "TINGGI", "SEHAT"], "description": "Infection severity" },
+        "summary": { "type": "string", "description": "Diagnosis summary" },
+        "organicTreatment": { "type": "string", "description": "Organic/biological control recommendations" },
+        "chemicalTreatment": { "type": "string", "description": "Chemical active-ingredient treatment recommendations" },
+        "preventionTips": { "type": "string", "description": "Follow-up prevention guidance" },
+        "alternatives": { "type": "array", "description": "Up to 5 differential diagnoses" },
+        "analysisMode": { "type": "string", "enum": ["ONLINE_AI", "OFFLINE_HEURISTIC"], "description": "Mode used for analysis" },
+        "locationName": { "type": "string", "description": "Scan location" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "thumbnailBase64": { "type": "string", "description": "Optional compact JPEG thumbnail" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "blockName", "cropName", "diseaseName", "pathogenType", "confidencePercent", "severity", "summary", "organicTreatment", "chemicalTreatment", "preventionTips", "alternatives", "analysisMode", "locationName", "latitude", "longitude", "createdAt", "updatedAt"]
+    },
+    "BackupSnapshot": {
+      "title": "BackupSnapshot",
+      "description": "Cloud backup snapshot metadata for user farm logs and scans",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "blockCount": { "type": "integer" },
+        "scanCount": { "type": "integer" },
+        "locationName": { "type": "string" },
+        "payloadSummary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "blockCount", "scanCount", "locationName", "payloadSummary", "createdAt"]
+    },
+    "ForumPost": {
+      "title": "ForumPost",
+      "description": "Community & agronomist consultation post",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["PUBLIC"] },
+        "cropName": { "type": "string" },
+        "title": { "type": "string" },
+        "question": { "type": "string" },
+        "diseaseGuess": { "type": "string" },
+        "locationName": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "ANSWERED"] },
+        "replyCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "visibility", "cropName", "title", "question", "locationName", "status", "replyCount", "createdAt", "updatedAt"]
+    },
+    "ForumReply": {
+      "title": "ForumReply",
+      "description": "Agronomist or peer reply on a forum consultation post",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorRole": { "type": "string", "enum": ["PETANI", "PAKAR_AGRONOMI"] },
+        "visibility": { "type": "string", "enum": ["PUBLIC"] },
+        "body": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "authorId", "authorName", "authorRole", "visibility", "body", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user profile and saved location preferences"
+    },
+    "/users/{userId}/gardenBlocks/{blockId}": {
+      "schema": { "$ref": "#/entities/GardenBlock" },
+      "description": "User's garden or farm plot blocks"
+    },
+    "/users/{userId}/scanHistory/{scanId}": {
+      "schema": { "$ref": "#/entities/ScanRecord" },
+      "description": "User's leaf scan diagnosis records"
+    },
+    "/users/{userId}/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/BackupSnapshot" },
+      "description": "User's centralized cloud backup snapshots"
+    },
+    "/forumPosts/{postId}": {
+      "schema": { "$ref": "#/entities/ForumPost" },
+      "description": "Public agronomist and farmer Q&A consultation posts"
+    },
+    "/forumPosts/{postId}/replies/{replyId}": {
+      "schema": { "$ref": "#/entities/ForumReply" },
+      "description": "Public consultation replies under each forum post"
+    }
+  }
+}

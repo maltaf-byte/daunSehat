@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">DaunSehat</string>
+    <string name="default_location_name">Padang, Sumatera Barat</string>
+    <string name="tab_dashboard">Dasbor</string>
+    <string name="tab_scan">Pindai</string>
+    <string name="tab_catalog">Katalog</string>
+    <string name="tab_garden">Kebun</string>
+    <string name="tab_forum">Forum</string>
+    <string name="auth_sign_in_google">Masuk dengan Google</string>
+    <string name="auth_subtitle">Lindungi panen dengan diagnosis penyakit daun AI, telemetri cuaca wabah, harga komoditas, serta catatan kebun tersinkronisasi.</string>
+    <string name="offline_mode_badge">Mode Luring Aktif</string>
+    <string name="online_mode_badge">Terhubung Cloud</string>
+    <string name="retry_action">Coba Lagi</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "DaunSehat",
+  "description": "Aplikasi deteksi penyakit daun tanaman berbasis AI, katalog perawatan, telemetri cuaca wabah, harga komoditas, serta log kebun.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
